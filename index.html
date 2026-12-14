@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copy-trade replay: what a copier really makes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#EDF1F3; --panel:#FFFFFF; --ink:#13202B; --muted:#5B6B77; --rule:#CBD5DB;
+  --wallet:#1F6F8B; --copier:#C2185B; --gain:#0B7A4B; --loss:#B42318;
+  --sans:"Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.5 var(--sans)}
+main{max-width:1040px;margin:0 auto;padding:40px 20px 56px}
+h1{font-size:15px;font-weight:600;margin:0 0 28px;color:var(--muted)}
+.banner{border:1px solid var(--rule);border-left:4px solid var(--copier);background:var(--panel);padding:10px 14px;margin:0 0 24px;font-size:14px;max-width:70ch}
+.banner.ok{border-left-color:var(--gain)}
+.hero{margin:0 0 8px}
+.hero .line{font-size:clamp(34px,6.4vw,68px);line-height:1.04;font-weight:800;letter-spacing:-.02em;margin:0}
+.hero .them{color:var(--wallet)} .hero .you{color:var(--copier)}
+.hero .sub{margin:14px 0 0;color:var(--muted);max-width:62ch;font-size:17px}
+.hero .sub strong{color:var(--ink)}
+.slider{margin:28px 0 8px;max-width:560px}
+.slider label{display:flex;justify-content:space-between;font-weight:600;margin-bottom:6px}
+.slider output{font-family:var(--mono)}
+input[type=range]{width:100%;accent-color:var(--copier);height:32px}
+.toggle{display:block;margin:14px 0 0;font-size:15px}
+.toggle input{width:18px;height:18px;vertical-align:-3px;margin-right:8px;accent-color:var(--copier)}
+.panel{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:18px;margin-top:24px}
+.panel h2{font-size:16px;margin:0 0 4px}
+.panel p.note{margin:0 0 12px;color:var(--muted);font-size:14px;max-width:70ch}
+.legend{display:flex;gap:18px;font-size:14px;margin:0 0 6px;flex-wrap:wrap}
+.legend span::before{content:"";display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px}
+.legend .lw::before{border-color:var(--wallet);border-top-style:dashed} .legend .lc::before{border-color:var(--copier)}
+svg{width:100%;height:auto;display:block}
+svg text{font:12px var(--mono);fill:var(--muted)}
+.params{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+.params label{display:block;font-size:13px;color:var(--muted)}
+.params input{width:100%;margin-top:4px;padding:8px;border:1px solid var(--rule);border-radius:4px;font:500 15px var(--mono);color:var(--ink);background:#fff}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:640px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--rule);vertical-align:middle}
+th{font-weight:600;color:var(--muted);font-size:13px}
+td.n,th.n{text-align:right;font-family:var(--mono)}
+tr.row{cursor:pointer} tr.row:hover td{background:#F5F8F9}
+tr.row[aria-selected=true] td{background:#E6EFF3}
+tr.row:focus-visible{outline:2px solid var(--copier);outline-offset:-2px}
+.tag{display:inline-block;font-size:12px;color:var(--muted);border:1px solid var(--rule);border-radius:3px;padding:0 5px;margin-left:6px}
+.gain{color:var(--gain)} .loss{color:var(--loss)}
+.bar{height:8px;background:#E3EAEE;border-radius:2px;min-width:90px;position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--copier);border-radius:2px}
+a{color:var(--wallet)}
+footer{margin-top:28px;font-size:13px;color:var(--muted);max-width:80ch}
+footer strong{color:var(--ink)}
+@media (prefers-reduced-motion:no-preference){.hero .line{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Copy-trade replay for Solana memecoin wallets</h1>
+  <div id="banner"></div>
+
+  <section class="hero" aria-live="polite">
+    <p class="line"><span class="them" id="them"></span> <span class="you" id="you"></span></p>
+    <p class="sub" id="sub"></p>
+  </section>
+
+  <div class="slider">
+    <label for="delay"><span>How late would you copy?</span><output id="delayOut" for="delay"></output></label>
+    <input id="delay" type="range" min="0" max="11" step="1" value="5">
+  </div>
+
+  <label class="toggle"><input id="winners" type="checkbox" checked> Only wallets that finished ahead in this window, like a leaderboard shows</label>
+
+  <section class="panel">
+    <h2 id="chartTitle">Return as the delay grows</h2>
+    <p class="note" id="chartNote">Each point replays every trade again with that delay. Click a wallet below to see it alone.</p>
+    <div class="legend"><span class="lw">What the wallet made</span><span class="lc">What a copier makes</span></div>
+    <div id="chart"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Wallets</h2>
+    <p class="note">Return is profit divided by money put in. "Kept" is your return as a share of theirs.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Wallet</th><th>Tokens</th><th class="n">Trades</th><th class="n">Their return</th><th class="n">Your return</th><th>Kept</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+  </section>
+
+  <section class="panel">
+    <h2>Your copy trades</h2>
+    <div class="params">
+      <label>Size per buy ($<input id="copyUsd" type="number" min="1" step="10" value="100">)</label>
+      <label>Slippage (bps<input id="slipBps" type="number" min="0" step="10" value="100">)</label>
+      <label>Bot or DEX fee (bps<input id="feeBps" type="number" min="0" step="10" value="100">)</label>
+      <label>Priority fee per trade ($<input id="priorityUsd" type="number" min="0" step="0.1" value="0.5">)</label>
+    </div>
+  </section>
+
+  <footer id="foot"></footer>
+</main>
+<script src="sim.js"></script>
+<script>
+const DELAYS=[0,2,5,10,15,30,45,60,90,120,180,300];
+const $=(s)=>document.querySelector(s);
+const esc=(s)=>String(s).replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let data=null, selected=null;
+
+const pct=(v)=>{const x=v*100;return (x>=0?'+':'-')+Math.abs(x).toFixed(Math.abs(x)>=10?0:1)+'%'};
+const cls=(v)=>v>=0?'gain':'loss';
+const apct=(v)=>{const x=Math.abs(v*100);return x.toFixed(x>=10?0:1)+'%'};
+const fmtDelay=(s)=>s<60?s+' seconds':(s/60)+(s===60?' minute':' minutes');
+const short=(s)=>s<60?s+'s':(s/60)+'m';
+const params=()=>({delaySec:DELAYS[+$('#delay').value],copyUsd:+$('#copyUsd').value||100,slipBps:+$('#slipBps').value||0,feeBps:+$('#feeBps').value||0,priorityUsd:+$('#priorityUsd').value||0});
+
+function chart(rows){
+  const W=720,H=290,m={l:58,r:14,t:14,b:34};
+  const vals=rows.flatMap((r)=>[r.w,r.c]).concat([0]);
+  let lo=Math.min(...vals),hi=Math.max(...vals);const pad=(hi-lo)*.1||.1;lo-=pad;hi+=pad;
+  const x=(i)=>m.l+i*(W-m.l-m.r)/(rows.length-1), y=(v)=>m.t+(hi-v)*(H-m.t-m.b)/(hi-lo);
+  const cur=+$('#delay').value;
+  let g='';
+  for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4;g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="#E1E8EC"/><text x="${m.l-8}" y="${y(v)+4}" text-anchor="end">${pct(v)}</text>`;}
+  rows.forEach((r,i)=>{ if(i%2===0||i===rows.length-1) g+=`<text x="${x(i)}" y="${H-10}" text-anchor="middle">${short(r.delay)}</text>`;});
+  g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(0)}" y2="${y(0)}" stroke="#13202B" stroke-width="1"/>`;
+  g+=`<line x1="${x(cur)}" x2="${x(cur)}" y1="${m.t}" y2="${H-m.b}" stroke="#C2185B" stroke-opacity=".35"/>`;
+  const line=(k)=>rows.map((r,i)=>`${i?'L':'M'}${x(i).toFixed(1)} ${y(r[k]).toFixed(1)}`).join('');
+  g+=`<path d="${line('w')}" fill="none" stroke="#1F6F8B" stroke-width="2.5" stroke-dasharray="6 5"/>`;
+  g+=`<path d="${line('c')}" fill="none" stroke="#C2185B" stroke-width="3"/>`;
+  g+=`<circle cx="${x(cur)}" cy="${y(rows[cur].c)}" r="6" fill="#C2185B"/>`;
+  $('#chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Copier return by delay compared with the wallet return">${g}</svg>`;
+}
+
+function render(){
+  if(!data) return;
+  const p=params();
+  const all=Sim.simulate(data,p).rows, winnersOnly=$('#winners').checked;
+  const keepSet=new Set(all.filter((r)=>!winnersOnly||r.wRoi>0).map((r)=>r.address));
+  const view={tokens:data.tokens,runs:data.runs.filter((r)=>keepSet.has(r.wallet))};
+  const {rows,total}=Sim.simulate(view,p);
+  if(!rows.length){ $('#them').textContent='No wallets to show.'; $('#you').textContent=''; $('#sub').textContent='Untick the box to include wallets that lost money.'; $('#rows').innerHTML=''; $('#chart').innerHTML=''; return; }
+  $('#delayOut').textContent=fmtDelay(p.delaySec);
+  $('#them').textContent=`They ${total.wRoi>=0?'made':'lost'} ${apct(total.wRoi)}.`;
+  $('#you').textContent=`You'd ${total.cRoi>=0?'make':'lose'} ${apct(total.cRoi)}.`;
+  const kept=total.keep===null?'':` You keep <strong>${Math.max(0,Math.round(total.keep*100))}%</strong> of their return.`;
+  $('#sub').innerHTML=`Across ${rows.length} ${winnersOnly?'wallets that finished ahead':'wallets'} and ${data.tokens.length} tokens, copying each buy with $${p.copyUsd} about ${fmtDelay(p.delaySec)} late, with ${(p.slipBps/100).toFixed(1)}% slippage and ${(p.feeBps/100).toFixed(1)}% fees.${kept}`;
+
+  const sel=selected&&rows.find((r)=>r.address===selected)?selected:null; if(!sel) selected=null;
+  const sw=Sim.sweep(view,p,DELAYS,sel);
+  chart(sw);
+  const name=sel?rows.find((r)=>r.address===sel).label:'all wallets';
+  $('#chartTitle').textContent=`Return as the delay grows: ${name}`;
+
+  const link=(r)=>data.mode==='sample'?esc(r.label):`<a href="https://solscan.io/account/${encodeURIComponent(r.address)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(r.label)}</a>`;
+  $('#rows').innerHTML=rows.map((r)=>{
+    const keep=r.keep===null?null:Math.max(0,Math.min(1,r.keep));
+    return `<tr class="row" tabindex="0" data-a="${esc(r.address)}" aria-selected="${r.address===sel}">
+      <td>${link(r)}${r.tags.map((t)=>`<span class="tag">${esc(t)}</span>`).join('')}</td>
+      <td>${esc([...new Set(r.tokens)].join(', '))}</td><td class="n">${r.trades}</td>
+      <td class="n ${cls(r.wRoi)}">${pct(r.wRoi)}</td><td class="n ${cls(r.cRoi)}">${pct(r.cRoi)}</td>
+      <td>${keep===null?'<span class="note">they lost money</span>':`<div class="bar" title="${Math.round(r.keep*100)}% kept"><i style="width:${keep*100}%"></i></div>`}</td></tr>`;
+  }).join('');
+  document.querySelectorAll('tr.row').forEach((tr)=>{
+    const pick=()=>{selected=selected===tr.dataset.a?null:tr.dataset.a;render();};
+    tr.onclick=pick; tr.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick();}};
+  });
+}
+
+function intro(){
+  const b=$('#banner'); const d=data;
+  if(d.error) b.innerHTML=`<div class="banner">${esc(d.error)}. Showing ${d.mode==='sample'?'sample':'saved'} data instead.</div>`;
+  else if(d.mode==='sample') b.innerHTML='<div class="banner">Sample data. These wallets and prices are made up to show how the replay works. Add your CoinGecko API key to .env to replay real Solana wallets.</div>';
+  else b.innerHTML=`<div class="banner ok">${d.mode==='snapshot'?'Saved snapshot':'Live data'} from ${new Date(d.generatedAt).toLocaleString()}. Trades cover roughly the last 24 hours.</div>`;
+  const w=(d.warnings||[]).length?` Notes: ${d.warnings.map(esc).join(' ')}`:'';
+  $('#foot').innerHTML=(d.mode==='sample'?'<strong>Sample data.</strong>':'<strong>Data by Coingecko API</strong> (onchain trending pools and DEX trades on Solana).')+
+   ' The wallet figure is the profit from its own trades inside this window, before fees. The copier figure applies your delay, slippage (plus an estimate of price impact from pool liquidity) and fees, and values any open position at the latest price. Past wallet results do not predict future copy results.'+w;
+}
+
+['delay','winners','copyUsd','slipBps','feeBps','priorityUsd'].forEach((id)=>$('#'+id).addEventListener('input',render));
+fetch('/api/data').then((r)=>r.json()).then((d)=>{ if(!d.tokens) throw new Error(d.error||'No data'); data=d; intro(); render(); })
+ .catch((e)=>{ $('#banner').innerHTML=`<div class="banner">Could not load data: ${esc(e.message)}</div>`; });
+</script>
+</body>
+</html>

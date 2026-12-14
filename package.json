@@ -1,0 +1,12 @@
+{
+  "name": "copy-trade-replay",
+  "version": "1.0.0",
+  "description": "Replays top Solana memecoin wallets trade by trade to show what a copy trader would really make.",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "snapshot": "node scripts/snapshot.js",
+    "test": "node scripts/selftest.js"
+  },
+  "engines": { "node": ">=18" }
+}
